@@ -1,9 +1,12 @@
 
 package br.com.dwnl.spicehub.catalog.presentation.http;
 
+import br.com.dwnl.spicehub.catalog.domain.model.MeasurementUnit;
 import br.com.dwnl.spicehub.catalog.domain.model.Product;
 import br.com.dwnl.spicehub.catalog.domain.model.ProductStatus;
+import br.com.dwnl.spicehub.catalog.domain.model.ProductVariant;
 import br.com.dwnl.spicehub.catalog.domain.repository.ProductRepository;
+import br.com.dwnl.spicehub.catalog.domain.repository.ProductVariantRepository;
 import br.com.dwnl.spicehub.catalog.domain.storage.ImageStorage;
 import br.com.dwnl.spicehub.config.PostgresTestContainerConfig;
 import br.com.dwnl.spicehub.config.RedisTestContainerConfig;
@@ -18,15 +21,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -43,6 +49,9 @@ class ProductControllerIntegrationTest {
 
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired
+    private ProductVariantRepository productVariantRepository;
 
     @MockitoBean
     private ImageStorage imageStorage;
@@ -64,6 +73,183 @@ class ProductControllerIntegrationTest {
                         MediaType.APPLICATION_JSON
                 ))
                 .andExpect(jsonPath("$.content").isArray());
+    }
+
+    @Test
+    void shouldReturnMinimumAvailablePriceInProductList() throws Exception {
+        UUID categoryId = createCategory();
+
+        String productName =
+                "Minimum Price Product " + UUID.randomUUID();
+
+        UUID productId = createProduct(categoryId, productName);
+
+        ProductVariant firstVariant = ProductVariant.create(
+                productId,
+                50,
+                MeasurementUnit.GRAM,
+                new BigDecimal("8.50")
+        );
+
+        ProductVariant secondVariant = ProductVariant.create(
+                productId,
+                100,
+                MeasurementUnit.GRAM,
+                new BigDecimal("15.00")
+        );
+
+        ProductVariant thirdVariant = ProductVariant.create(
+                productId,
+                250,
+                MeasurementUnit.GRAM,
+                new BigDecimal("7.00")
+        );
+
+        thirdVariant.markSoldOut();
+
+        productVariantRepository.save(firstVariant);
+        productVariantRepository.save(secondVariant);
+        productVariantRepository.save(thirdVariant);
+
+        mockMvc.perform(get("/products")
+                        .param("search", productName))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id")
+                        .value(productId.toString()))
+                .andExpect(jsonPath("$.content[0].minPrice")
+                        .value(8.50));
+    }
+
+    @Test
+    void shouldReturnNullMinimumPriceWhenProductHasNoVariants() throws Exception {
+        UUID categoryId = createCategory();
+
+        String productName =
+                "Product Without Variants " + UUID.randomUUID();
+
+        UUID productId = createProduct(categoryId, productName);
+
+        mockMvc.perform(get("/products")
+                        .param("search", productName))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id")
+                        .value(productId.toString()))
+                .andExpect(jsonPath("$.content[0].minPrice")
+                        .value(nullValue()));
+    }
+
+    @Test
+    void shouldReturnNullMinimumPriceWhenAllVariantsAreSoldOut() throws Exception {
+        UUID categoryId = createCategory();
+
+        String productName =
+                "Sold Out Variants Product " + UUID.randomUUID();
+
+        UUID productId = createProduct(categoryId, productName);
+
+        ProductVariant firstVariant = ProductVariant.create(
+                productId,
+                50,
+                MeasurementUnit.GRAM,
+                new BigDecimal("8.50")
+        );
+
+        ProductVariant secondVariant = ProductVariant.create(
+                productId,
+                100,
+                MeasurementUnit.GRAM,
+                new BigDecimal("15.00")
+        );
+
+        firstVariant.markSoldOut();
+        secondVariant.markSoldOut();
+
+        productVariantRepository.save(firstVariant);
+        productVariantRepository.save(secondVariant);
+
+        mockMvc.perform(get("/products")
+                        .param("search", productName))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id")
+                        .value(productId.toString()))
+                .andExpect(jsonPath("$.content[0].minPrice")
+                        .value(nullValue()));
+    }
+
+    @Test
+    void shouldReturnCorrectMinimumPriceForMultipleProducts() throws Exception {
+        UUID categoryId = createCategory();
+
+        String searchPrefix =
+                "Multiple Prices Product " + UUID.randomUUID();
+
+        UUID firstProductId = createProduct(
+                categoryId,
+                searchPrefix + " A"
+        );
+
+        UUID secondProductId = createProduct(
+                categoryId,
+                searchPrefix + " B"
+        );
+
+        ProductVariant firstProductVariant = ProductVariant.create(
+                firstProductId,
+                50,
+                MeasurementUnit.GRAM,
+                new BigDecimal("9.90")
+        );
+
+        ProductVariant secondProductVariant = ProductVariant.create(
+                firstProductId,
+                100,
+                MeasurementUnit.GRAM,
+                new BigDecimal("14.00")
+        );
+
+        ProductVariant thirdProductVariant = ProductVariant.create(
+                secondProductId,
+                50,
+                MeasurementUnit.GRAM,
+                new BigDecimal("21.00")
+        );
+
+        ProductVariant fourthProductVariant = ProductVariant.create(
+                secondProductId,
+                100,
+                MeasurementUnit.GRAM,
+                new BigDecimal("11.50")
+        );
+
+        productVariantRepository.save(firstProductVariant);
+        productVariantRepository.save(secondProductVariant);
+        productVariantRepository.save(thirdProductVariant);
+        productVariantRepository.save(fourthProductVariant);
+
+        mockMvc.perform(get("/products")
+                        .param("search", searchPrefix))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath(
+                        "$.content[?(@.id == '%s')].minPrice"
+                                .formatted(firstProductId)
+                ).value(hasItem(9.90)))
+                .andExpect(jsonPath(
+                        "$.content[?(@.id == '%s')].minPrice"
+                                .formatted(secondProductId)
+                ).value(hasItem(11.50)));
+    }
+
+    @Test
+    void shouldReturnEmptyProductListWithoutMinimumPrices() throws Exception {
+        String nonexistentProductName =
+                "Nonexistent Product " + UUID.randomUUID();
+
+        mockMvc.perform(get("/products")
+                        .param("search", nonexistentProductName))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test
@@ -252,7 +438,7 @@ class ProductControllerIntegrationTest {
         String imageKey = "products/" + productId + "/test.webp";
         byte[] imageBytes = {1, 2, 3, 4, 5};
 
-        var product = productRepository.findById(productId)
+        Product product = productRepository.findById(productId)
                 .orElseThrow();
 
         product.changeImage(imageKey);
@@ -303,7 +489,6 @@ class ProductControllerIntegrationTest {
         );
     }
 
-
     @Test
     void shouldArchiveProductForAdmin() throws Exception {
         UUID categoryId = createCategory();
@@ -325,7 +510,6 @@ class ProductControllerIntegrationTest {
 
         assertEquals(ProductStatus.ARCHIVED, product.getStatus());
     }
-
 
     @Test
     void shouldHideArchivedProductFromPublicEndpoints() throws Exception {
@@ -353,7 +537,6 @@ class ProductControllerIntegrationTest {
         mockMvc.perform(get("/products/{productId}/image", productId))
                 .andExpect(status().isNotFound());
     }
-
 
     @Test
     void shouldUnarchiveProductForAdmin() throws Exception {
@@ -394,7 +577,6 @@ class ProductControllerIntegrationTest {
                         .value("INACTIVE"));
     }
 
-
     @Test
     void shouldRejectStatusChangesForArchivedProduct() throws Exception {
         UUID categoryId = createCategory();
@@ -432,7 +614,6 @@ class ProductControllerIntegrationTest {
         assertEquals(ProductStatus.ARCHIVED, product.getStatus());
     }
 
-
     @Test
     void shouldRejectArchivingAndUnarchivingWithoutAdminRole() throws Exception {
         UUID categoryId = createCategory();
@@ -465,4 +646,114 @@ class ProductControllerIntegrationTest {
 
         assertEquals(ProductStatus.ACTIVE, product.getStatus());
     }
+
+
+    @Test
+    void shouldReturnMinimumAvailablePriceByProductId() throws Exception {
+        UUID categoryId = createCategory();
+
+        UUID productId = createProduct(
+                categoryId,
+                "Product Details Price " + UUID.randomUUID()
+        );
+
+        ProductVariant firstVariant = ProductVariant.create(
+                productId,
+                50,
+                MeasurementUnit.GRAM,
+                new BigDecimal("8.50")
+        );
+
+        ProductVariant secondVariant = ProductVariant.create(
+                productId,
+                100,
+                MeasurementUnit.GRAM,
+                new BigDecimal("15.00")
+        );
+
+        ProductVariant thirdVariant = ProductVariant.create(
+                productId,
+                250,
+                MeasurementUnit.GRAM,
+                new BigDecimal("5.00")
+        );
+
+        thirdVariant.markSoldOut();
+
+        productVariantRepository.save(firstVariant);
+        productVariantRepository.save(secondVariant);
+        productVariantRepository.save(thirdVariant);
+
+        mockMvc.perform(get("/products/{productId}", productId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id")
+                        .value(productId.toString()))
+                .andExpect(jsonPath("$.minPrice")
+                        .value(8.50));
+    }
+
+    @Test
+    void shouldReturnNullMinimumPriceByIdWhenProductHasNoVariants()
+            throws Exception {
+
+        UUID categoryId = createCategory();
+
+        UUID productId = createProduct(
+                categoryId,
+                "Product Without Variants " + UUID.randomUUID()
+        );
+
+        mockMvc.perform(get("/products/{productId}", productId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minPrice")
+                        .value(nullValue()));
+    }
+
+    @Test
+    void shouldReturnNullMinimumPriceByIdWhenAllVariantsAreSoldOut()
+            throws Exception {
+
+        UUID categoryId = createCategory();
+
+        UUID productId = createProduct(
+                categoryId,
+                "Sold Out Details Product " + UUID.randomUUID()
+        );
+
+        ProductVariant firstVariant = ProductVariant.create(
+                productId,
+                50,
+                MeasurementUnit.GRAM,
+                new BigDecimal("10.00")
+        );
+
+        ProductVariant secondVariant = ProductVariant.create(
+                productId,
+                100,
+                MeasurementUnit.GRAM,
+                new BigDecimal("20.00")
+        );
+
+        firstVariant.markSoldOut();
+        secondVariant.markSoldOut();
+
+        productVariantRepository.save(firstVariant);
+        productVariantRepository.save(secondVariant);
+
+        mockMvc.perform(get("/products/{productId}", productId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minPrice")
+                        .value(nullValue()));
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenGettingNonexistentProduct()
+            throws Exception {
+
+        UUID productId = UUID.randomUUID();
+
+        mockMvc.perform(get("/products/{productId}", productId))
+                .andExpect(status().isNotFound());
+    }
+
 }
