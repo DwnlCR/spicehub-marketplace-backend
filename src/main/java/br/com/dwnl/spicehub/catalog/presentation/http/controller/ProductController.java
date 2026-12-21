@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -32,8 +35,9 @@ public class ProductController {
     private final GetProductImageUseCase getProductImageUseCase;
     private final ArchiveProductUseCase archiveProductUseCase;
     private final UnarchiveProductUseCase unarchiveProductUseCase;
+    private final GetMinimumAvailablePricesUseCase getMinimumAvailablePricesUseCase;
 
-    public ProductController(CreateProductUseCase createProductUseCase, GetProductUseCase getProductUseCase, ListProductsUseCase listProductsUseCase, UpdateProductUseCase updateProductUseCase, ActivateProductUseCase activateProductUseCase, DeactivateProductUseCase deactivateProductUseCase, UploadProductImageUseCase uploadProductImageUseCase, DeleteProductImageUseCase deleteProductImageUseCase, GetProductImageUseCase getProductImageUseCase, ArchiveProductUseCase archiveProductUseCase, UnarchiveProductUseCase unarchiveProductUseCase) {
+    public ProductController(CreateProductUseCase createProductUseCase, GetProductUseCase getProductUseCase, ListProductsUseCase listProductsUseCase, UpdateProductUseCase updateProductUseCase, ActivateProductUseCase activateProductUseCase, DeactivateProductUseCase deactivateProductUseCase, UploadProductImageUseCase uploadProductImageUseCase, DeleteProductImageUseCase deleteProductImageUseCase, GetProductImageUseCase getProductImageUseCase, ArchiveProductUseCase archiveProductUseCase, UnarchiveProductUseCase unarchiveProductUseCase, GetMinimumAvailablePricesUseCase getMinimumAvailablePricesUseCase) {
         this.createProductUseCase = createProductUseCase;
         this.getProductUseCase = getProductUseCase;
         this.listProductsUseCase = listProductsUseCase;
@@ -45,6 +49,7 @@ public class ProductController {
         this.getProductImageUseCase = getProductImageUseCase;
         this.archiveProductUseCase = archiveProductUseCase;
         this.unarchiveProductUseCase = unarchiveProductUseCase;
+        this.getMinimumAvailablePricesUseCase = getMinimumAvailablePricesUseCase;
     }
 
     @PostMapping
@@ -52,15 +57,19 @@ public class ProductController {
     public ProductResponse create(@Valid @RequestBody CreateProductRequest request){
         Product product = createProductUseCase.execute(request.name(), request.description(), request.categoryId());
 
-        return ProductResponse.from(product);
+        return toResponse(product);
     }
+
 
     @GetMapping("/{productId}")
-    public ProductResponse get(@PathVariable UUID productId){
+    public ProductResponse get(@PathVariable UUID productId) {
         Product product = getProductUseCase.execute(productId);
 
-        return ProductResponse.from(product);
+        Map<UUID, BigDecimal> minimumPrices = getMinimumAvailablePricesUseCase.execute(List.of(productId));
+
+        return ProductResponse.from(product, minimumPrices.get(productId));
     }
+
 
     @GetMapping
     public PageResult<ProductResponse> list(
@@ -73,8 +82,18 @@ public class ProductController {
 
         PageResult<Product> result = listProductsUseCase.execute(search, categoryId,sort, page, size);
 
+        List<UUID> productIds = result.content()
+                .stream().map(Product::getId).toList();
+
+        Map<UUID, BigDecimal> minimumPrices = getMinimumAvailablePricesUseCase.execute(productIds);
+
+        List<ProductResponse> products = result.content()
+                .stream()
+                .map(product -> ProductResponse.from(product, minimumPrices.get(product.getId())))
+                .toList();
+
         return new PageResult<>(
-                result.content().stream().map(ProductResponse::from).toList(),
+                products,
                 result.page(),
                 result.size(),
                 result.totalElements(),
@@ -96,21 +115,21 @@ public class ProductController {
                 request.categoryId()
         );
 
-        return ProductResponse.from(product);
+        return toResponse(product);
     }
 
     @PatchMapping("{productId}/activate")
     public ProductResponse activate(@PathVariable UUID productId){
         Product product = activateProductUseCase.execute(productId);
 
-        return ProductResponse.from(product);
+        return toResponse(product);
     }
 
     @PatchMapping("{productId}/deactivate")
     public ProductResponse deactivate(@PathVariable UUID productId){
         Product product = deactivateProductUseCase.execute(productId);
 
-        return ProductResponse.from(product);
+        return toResponse(product);
     }
 
     @PutMapping(value = "/{productId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -138,13 +157,20 @@ public class ProductController {
     public ProductResponse archive(@PathVariable UUID productId){
         Product product = archiveProductUseCase.execute(productId);
 
-        return ProductResponse.from(product);
+        return toResponse(product);
     }
 
     @PatchMapping("/{productId}/unarchive")
     public ProductResponse unarchive(@PathVariable UUID productId){
          Product product = unarchiveProductUseCase.execute(productId);
 
-         return ProductResponse.from(product);
+         return toResponse(product);
+    }
+
+
+    private ProductResponse toResponse(Product product) {
+        Map<UUID, BigDecimal> minimumPrices = getMinimumAvailablePricesUseCase.execute(List.of(product.getId()));
+
+        return ProductResponse.from(product, minimumPrices.get(product.getId()));
     }
 }
