@@ -1,4 +1,3 @@
-
 package br.com.dwnl.spicehub.catalog.presentation.http;
 
 import br.com.dwnl.spicehub.catalog.domain.model.MeasurementUnit;

@@ -16,6 +16,8 @@ import br.com.dwnl.spicehub.identity.domain.exception.DefaultRoleRemovalExceptio
 import br.com.dwnl.spicehub.identity.domain.exception.InvalidEmailException;
 import br.com.dwnl.spicehub.identity.domain.exception.InvalidUserNameException;
 import br.com.dwnl.spicehub.identity.infrastructure.persistence.exception.RoleNotFoundException;
+import br.com.dwnl.spicehub.orders.application.exception.*;
+import br.com.dwnl.spicehub.orders.domain.exception.InvalidOrderException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.catalina.connector.Response;
 import org.slf4j.Logger;
@@ -576,5 +578,100 @@ public class GlobalExceptionHandler {
         problem.setProperty("timestamp", Instant.now());
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+    }
+
+    @ExceptionHandler(OrderVariantUnavailableException.class)
+    public ProblemDetail handleOrderVariantUnavailable(
+            OrderVariantUnavailableException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Order variant unavailable");
+        problem.setProperty("timestamp", Instant.now());
+
+        return problem;
+    }
+
+    @ExceptionHandler(EmptyCartException.class)
+    public ProblemDetail handleEmptyCart(EmptyCartException exception){
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Empty cart");
+        problem.setProperty("timestamp", Instant.now());
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidOrderSelectionException.class)
+    public ProblemDetail handleInvalidOrderSelection(InvalidOrderSelectionException exception){
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid order selection");
+        problem.setProperty("timestamp", Instant.now());
+
+        return problem;
+    }
+
+    @ExceptionHandler(OrderVariantNotFoundException.class)
+    public ProblemDetail handleOrderVariantNotFound(OrderVariantNotFoundException exception){
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Order variant not found");
+        problem.setProperty("timestamp", Instant.now());
+
+        return problem;
+    }
+
+    @ExceptionHandler(OrderNotFoundException.class)
+    public ProblemDetail handleOrderNotFound(OrderNotFoundException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Order not found");
+        problem.setProperty("timestamp", Instant.now());
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidOrderPaginationException.class)
+    public ProblemDetail handleInvalidOrderPagination(
+            InvalidOrderPaginationException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid order pagination");
+        problem.setProperty("timestamp", Instant.now());
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidOrderException.class)
+    public ProblemDetail handleInvalidOrder(InvalidOrderException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid order");
+        problem.setProperty("timestamp", Instant.now());
+
+        return problem;
     }
 }
