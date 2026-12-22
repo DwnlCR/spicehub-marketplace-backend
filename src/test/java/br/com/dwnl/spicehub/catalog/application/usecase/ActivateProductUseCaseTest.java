@@ -3,6 +3,7 @@ package br.com.dwnl.spicehub.catalog.application.usecase;
 import br.com.dwnl.spicehub.catalog.application.exception.CategoryNotFoundException;
 import br.com.dwnl.spicehub.catalog.application.exception.InactiveCategoryException;
 import br.com.dwnl.spicehub.catalog.application.exception.ProductNotFoundException;
+import br.com.dwnl.spicehub.catalog.domain.exception.InvalidProductStatusTransitionException;
 import br.com.dwnl.spicehub.catalog.domain.model.Category;
 import br.com.dwnl.spicehub.catalog.domain.model.MeasurementUnit;
 import br.com.dwnl.spicehub.catalog.domain.model.Product;
@@ -11,7 +12,6 @@ import br.com.dwnl.spicehub.catalog.domain.model.ProductVariant;
 import br.com.dwnl.spicehub.catalog.domain.model.VariantAvailability;
 import br.com.dwnl.spicehub.catalog.domain.repository.CategoryRepository;
 import br.com.dwnl.spicehub.catalog.domain.repository.ProductRepository;
-import br.com.dwnl.spicehub.catalog.domain.repository.ProductVariantRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -19,7 +19,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,14 +36,11 @@ class ActivateProductUseCaseTest {
     @Mock
     private CategoryRepository categoryRepository;
 
-    @Mock
-    private ProductVariantRepository productVariantRepository;
-
     @InjectMocks
     private ActivateProductUseCase activateProductUseCase;
 
     @Test
-    void shouldActivateProductAndMarkAllVariantsAsAvailable() {
+    void shouldActivateProductWithoutChangingVariantAvailability() {
         Category category = Category.create("Chás");
 
         Product product = Product.create(
@@ -70,7 +66,6 @@ class ActivateProductUseCaseTest {
                 new BigDecimal("25.90")
         );
 
-        variant100g.markSoldOut();
         variant200g.markSoldOut();
 
         when(productRepository.findById(product.getId()))
@@ -79,9 +74,6 @@ class ActivateProductUseCaseTest {
         when(categoryRepository.findById(category.getId()))
                 .thenReturn(Optional.of(category));
 
-        when(productVariantRepository.findByProductId(product.getId()))
-                .thenReturn(List.of(variant100g, variant200g));
-
         when(productRepository.save(product))
                 .thenReturn(product);
 
@@ -89,15 +81,10 @@ class ActivateProductUseCaseTest {
 
         assertEquals(ProductStatus.ACTIVE, result.getStatus());
         assertEquals(VariantAvailability.AVAILABLE, variant100g.getAvailability());
-        assertEquals(VariantAvailability.AVAILABLE, variant200g.getAvailability());
+        assertEquals(VariantAvailability.SOLD_OUT, variant200g.getAvailability());
 
         verify(productRepository).findById(product.getId());
         verify(categoryRepository).findById(category.getId());
-        verify(productVariantRepository).findByProductId(product.getId());
-
-        verify(productVariantRepository).save(variant100g);
-        verify(productVariantRepository).save(variant200g);
-
         verify(productRepository).save(product);
     }
 
@@ -115,7 +102,6 @@ class ActivateProductUseCaseTest {
 
         verify(productRepository).findById(productId);
         verifyNoInteractions(categoryRepository);
-        verifyNoInteractions(productVariantRepository);
         verify(productRepository, never()).save(any());
     }
 
@@ -143,8 +129,6 @@ class ActivateProductUseCaseTest {
 
         verify(productRepository).findById(product.getId());
         verify(categoryRepository).findById(categoryId);
-
-        verifyNoInteractions(productVariantRepository);
         verify(productRepository, never()).save(any());
     }
 
@@ -177,8 +161,35 @@ class ActivateProductUseCaseTest {
 
         verify(productRepository).findById(product.getId());
         verify(categoryRepository).findById(category.getId());
+        verify(productRepository, never()).save(any());
+    }
 
-        verifyNoInteractions(productVariantRepository);
+    @Test
+    void shouldRejectActivatingArchivedProduct() {
+        Category category = Category.create("Chás");
+
+        Product product = Product.create(
+                "Chá Verde",
+                "Chá verde natural",
+                category.getId(),
+                null
+        );
+
+        product.archive();
+
+        when(productRepository.findById(product.getId()))
+                .thenReturn(Optional.of(product));
+
+        when(categoryRepository.findById(category.getId()))
+                .thenReturn(Optional.of(category));
+
+        assertThrows(
+                InvalidProductStatusTransitionException.class,
+                () -> activateProductUseCase.execute(product.getId())
+        );
+
+        assertEquals(ProductStatus.ARCHIVED, product.getStatus());
+
         verify(productRepository, never()).save(any());
     }
 }
