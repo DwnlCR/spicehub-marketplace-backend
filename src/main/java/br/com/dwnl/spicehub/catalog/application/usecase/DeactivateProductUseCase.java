@@ -15,11 +15,9 @@ import java.util.UUID;
 public class DeactivateProductUseCase {
 
     private final ProductRepository productRepository;
-    private final ProductVariantRepository productVariantRepository;
 
-    public DeactivateProductUseCase(ProductRepository productRepository, ProductVariantRepository productVariantRepository) {
+    public DeactivateProductUseCase(ProductRepository productRepository) {
         this.productRepository = productRepository;
-        this.productVariantRepository = productVariantRepository;
     }
 
     @Transactional
@@ -28,13 +26,6 @@ public class DeactivateProductUseCase {
                 .orElseThrow(() -> new ProductNotFoundException("Product not found"));
 
         product.deactivate();
-
-        List<ProductVariant> productVariants = productVariantRepository.findByProductId(productId);
-
-        productVariants.forEach(productVariant -> {
-            productVariant.markSoldOut();
-            productVariantRepository.save(productVariant);
-        });
 
         return productRepository.save(product);
     }
